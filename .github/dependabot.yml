@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # master
+  - package-ecosystem: "github-actions"
+    target-branch: "master"
+    directory: "/"
+    open-pull-requests-limit: 20
+    schedule:
+      interval: "daily"
+  - package-ecosystem: "maven"
+    target-branch: "master"
+    directory: "/"
+    open-pull-requests-limit: 20
+    schedule:
+      interval: "daily"
