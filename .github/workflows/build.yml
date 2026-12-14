@@ -81,6 +81,7 @@ jobs:
             **/target/rat.txt
 
       - name: Publish Test Report
+        if: always()
         uses: mikepenz/action-junit-report@v6
         env:
           NODE_OPTIONS: "--max_old_space_size=4096"
