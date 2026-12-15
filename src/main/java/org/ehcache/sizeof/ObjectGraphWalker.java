@@ -22,8 +22,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.ref.SoftReference;
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -249,9 +251,11 @@ final class ObjectGraphWalker {
                                   " - cache sizes may be underestimated as a result", field, e);
                         continue;
                     } catch (RuntimeException e) {
-                        LOG.warn("The JVM is preventing Ehcache from accessing the subgraph beneath '{}'" +
-                                " - cache sizes may be underestimated as a result", field, e);
-                        continue;
+                        if (!BurningwaveReflection.setAccessible(field)) {
+                            LOG.warn("The JVM is preventing Ehcache from accessing the subgraph beneath '{}'" +
+                                    " - cache sizes may be underestimated as a result", field, e);
+                            continue;
+                        }
                     }
                     fields.add(field);
                 }
@@ -266,6 +270,52 @@ final class ObjectGraphWalker {
             return type != null && type.isShared(obj);
         }
         return false;
+    }
+
+    /**
+     * Makes a field accessible through Burningwave Reflection ({@code org.burningwave:reflection}) when
+     * {@code setAccessible} fails, as on Java 16 or later for the fields of JDK classes whose packages are not
+     * opened, if it is in the class path together with ToolFactory JVM Driver
+     * ({@code io.github.toolfactory:jvm-driver}). Both are accessed through reflection, so this library does not
+     * depend on them.
+     */
+    private static final class BurningwaveReflection {
+        private static final Object FACADE;
+        private static final Method SET_ACCESSIBLE;
+
+        static {
+            Object facade = null;
+            Method setAccessible = null;
+            try {
+                Class<?> facadeClass = Class.forName("org.burningwave.reflection.Facade", true,
+                    ObjectGraphWalker.class.getClassLoader());
+                Object instance = facadeClass.getField("INSTANCE").get(null);
+                // the driver is null when ToolFactory JVM Driver is not available
+                if (facadeClass.getMethod("getDriver").invoke(instance) != null) {
+                    setAccessible = facadeClass.getMethod("setAccessible", AccessibleObject.class, boolean.class);
+                    facade = instance;
+                }
+            } catch (Throwable t) {
+                // Burningwave Reflection is not available
+            }
+            FACADE = facade;
+            SET_ACCESSIBLE = setAccessible;
+        }
+
+        private BurningwaveReflection() {
+        }
+
+        static boolean setAccessible(AccessibleObject member) {
+            if (FACADE == null) {
+                return false;
+            }
+            try {
+                SET_ACCESSIBLE.invoke(FACADE, member, Boolean.TRUE);
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
     }
 
 }
